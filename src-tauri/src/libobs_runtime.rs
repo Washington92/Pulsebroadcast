@@ -1,11 +1,11 @@
-//! Experimental native libobs lifecycle for the wMix desktop process.
+//! Experimental libobs lifecycle hosted by the isolated wMix Engine process.
 //! Initializes the Windows video pipeline for the validated OBS 33.0.1 runtime.
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
 use std::sync::Mutex;
 
 use libloading::Library;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 type ObsStartup = unsafe extern "C" fn(*const c_char, *const c_char, *mut c_void) -> bool;
 type ObsShutdown = unsafe extern "C" fn();
@@ -45,7 +45,7 @@ pub struct LibobsRuntime {
     loaded: Mutex<Option<LoadedObs>>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LibobsRuntimeStatus {
     pub initialized: bool,
     pub video_ready: bool,
@@ -53,11 +53,22 @@ pub struct LibobsRuntimeStatus {
     pub message: String,
 }
 
+impl LibobsRuntimeStatus {
+    pub fn stopped() -> Self {
+        Self {
+            initialized: false,
+            video_ready: false,
+            version: None,
+            message: "libobs não inicializada.".into(),
+        }
+    }
+}
+
 impl LibobsRuntime {
-    fn start(&self, path: String) -> Result<LibobsRuntimeStatus, String> {
+    pub fn start(&self, path: String) -> Result<LibobsRuntimeStatus, String> {
         let mut loaded = self.loaded.lock().map_err(|_| "Estado libobs indisponível")?;
         if loaded.is_some() {
-            return Err("libobs já está inicializada no wMix.".into());
+            return Err("libobs já está inicializada no wMix Engine.".into());
         }
         let file = Path::new(&path);
         if !file.is_absolute()
@@ -132,7 +143,7 @@ impl LibobsRuntime {
         })
     }
 
-    fn stop(&self) -> Result<LibobsRuntimeStatus, String> {
+    pub fn stop(&self) -> Result<LibobsRuntimeStatus, String> {
         let mut loaded = self.loaded.lock().map_err(|_| "Estado libobs indisponível")?;
         drop(loaded.take());
         Ok(LibobsRuntimeStatus {
@@ -140,7 +151,7 @@ impl LibobsRuntime {
         })
     }
 
-    fn status(&self) -> Result<LibobsRuntimeStatus, String> {
+    pub fn status(&self) -> Result<LibobsRuntimeStatus, String> {
         let loaded = self.loaded.lock().map_err(|_| "Estado libobs indisponível")?;
         Ok(LibobsRuntimeStatus {
             initialized: loaded.is_some(), video_ready: cfg!(windows) && loaded.is_some(), version: loaded.as_ref().map(|runtime| runtime.version.clone()),
@@ -219,21 +230,6 @@ impl Drop for LoadedObs {
         // The library field remains loaded until shutdown returns.
         unsafe { (self.shutdown)() };
     }
-}
-
-#[tauri::command]
-pub fn start_libobs(runtime: tauri::State<'_, LibobsRuntime>, path: String) -> Result<LibobsRuntimeStatus, String> {
-    runtime.start(path)
-}
-
-#[tauri::command]
-pub fn stop_libobs(runtime: tauri::State<'_, LibobsRuntime>) -> Result<LibobsRuntimeStatus, String> {
-    runtime.stop()
-}
-
-#[tauri::command]
-pub fn libobs_status(runtime: tauri::State<'_, LibobsRuntime>) -> Result<LibobsRuntimeStatus, String> {
-    runtime.status()
 }
 
 #[cfg(test)]

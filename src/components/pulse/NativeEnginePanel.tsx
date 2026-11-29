@@ -45,7 +45,7 @@ export function NativeEnginePanel() {
       </div>
       {status?.message && <p className="mt-1 max-w-72 text-muted-foreground">{status.message}</p>}
       {status?.version && <p>libobs {status.version}</p>}
-      {status?.initialized && <p className="mt-1 text-muted-foreground">Preview/Program e CUT ainda utilizam Canvas; a libobs não está conectada às fontes.</p>}
+      {status?.initialized && <p className="mt-1 text-muted-foreground">A libobs roda em processo separado. Criação de fontes, displays HWND e CUT nativo ainda estão pendentes; o Preview/Program atual continua no Canvas.</p>}
     </>}
     {error && <p role="alert" className="mt-1 break-words text-red-400">{error}</p>}
   </section>;

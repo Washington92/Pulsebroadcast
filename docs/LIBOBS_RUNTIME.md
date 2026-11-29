@@ -1,30 +1,55 @@
-# wMix + libobs — integração nativa incremental
+# wMix + libobs — runtime isolado
 
-A interface React do wMix permanece visível. O componente `NativeEnginePanel` permite inicializar/encerrar a libobs diretamente no processo Tauri, usando os comandos `start_libobs`, `libobs_status` e `stop_libobs`. Não é necessário iniciar o OBS Studio; **é necessário fornecer uma instalação/distribuição compatível da libobs e dependências**.
+## Arquitetura deste incremento
 
-## Estado atual (não confundir com motor pronto)
-O backend Rust tenta carregar `obs.dll`, resolve os símbolos `obs_startup`, `obs_shutdown` e `obs_get_version_string`, inicializa a biblioteca e expõe o status na interface. Isso é um primeiro passo do ciclo de vida nativo, **não** um pipeline audiovisual. A visualização Preview/Program existente continua usando o Canvas e não é renderizada pela libobs. O painel não mostra vídeo nativo.
+A interface React continua no processo desktop Tauri. Ao solicitar Inicializar, o backend inicia uma segunda instância do próprio executável wMix em modo --wmix-engine-sidecar. Essa instância não abre janela: lê comandos JSON Lines pelo stdin, responde pelo stdout e hospeda o ciclo de vida da libobs.
 
-## Como validar no Windows (ainda não executado)
-1. Instalar Node.js 20+, Rust/MSVC e dependências do Tauri.
-2. Executar `npm ci && npm test && npm run build`.
-3. Executar `cd src-tauri && cargo test && cargo check`.
-4. Executar `npm run tauri dev`; no painel Motor libobs, fornecer caminho absoluto para `obs.dll` de uma instalação confiável do OBS Studio e clicar em Inicializar.
-5. Conferir versão e estado, encerrar e repetir; testar também DLL ausente e dependências ausentes. Coletar logs em caso de falha.
+O processo principal mantém o canal IPC, aplica timeout de 30 segundos às respostas e encerra o worker de forma ordenada ao fechar o aplicativo. Se o canal falhar ou exceder o timeout, o worker é terminado e removido do estado do aplicativo. libobs_status não inicia o worker desnecessariamente.
 
-**Atenção:** carregar uma DLL executa código nativo com as permissões do aplicativo. Utilize somente binários confiáveis e compatíveis; uma DLL existente não garante dependências corretas. O runtime experimental ainda não trata plenamente lifecycle de plugins, configuração de áudio/vídeo, threads de renderização ou recuperação após falhas. O carregamento de DLL e as operações de inicialização/encerramento exigem revisão de segurança e testes reais antes da distribuição.
+## Protocolo IPC atual
+
+Cada linha é um objeto JSON com um comando:
+
+    {"command":"start","path":"C:\\Program Files\\obs-studio\\bin\\64bit\\obs.dll"}
+    {"command":"status"}
+    {"command":"stop"}
+    {"command":"shutdown"}
+
+Cada resposta contém ok e, em caso de sucesso, o objeto status; erros retornam error. O protocolo é privado entre os dois processos e não expõe uma porta TCP.
+
+## Estado funcional
+
+O worker ainda executa somente o ciclo de vida experimental da libobs:
+
+- Carrega uma instalação confiável pelo caminho absoluto de obs.dll.
+- Verifica a versão de vídeo validada (OBS 33.0.1).
+- Inicializa libobs e configura D3D11 em 1280×720 a 30 FPS no Windows.
+- Mantém a DLL carregada até o comando de encerramento ou saída do worker.
+
+Isso ainda não é um pipeline de produção. Não cria cenas ou fontes, não recebe webcam, não cria obs_display, não incorpora HWND e não executa CUT/FADE nativo. O Preview/Program da interface continua usando Canvas; o painel informa essa limitação explicitamente.
+
+## Validação no Windows
+
+O workflow wMix develop validation executa cargo test e cargo check; o workflow Windows desktop build compila e empacota o mesmo executável que será reutilizado no modo worker.
+
+Validação manual futura:
+
+1. Instalar o OBS Studio 33.0.1 x64 de uma origem confiável.
+2. Abrir o wMix desktop e informar o caminho absoluto para obs.dll.
+3. Inicializar e confirmar a versão/estado no painel.
+4. Consultar o estado várias vezes, encerrar e inicializar novamente.
+5. Fechar o wMix com libobs ativa e verificar que o processo worker também termina.
+6. Testar caminho inválido, DLL incompatível, dependência ausente e encerramento inesperado do worker.
+
+Carregar uma DLL executa código nativo com as permissões do aplicativo. Utilize somente binários confiáveis e compatíveis. A integração de vídeo está validada apenas para OBS 33.0.1 x64.
 
 ## Próximo marco obrigatório
-- Adicionar bootstrap de vídeo/áudio (`obs_reset_video`/`obs_reset_audio`) e descoberta de plugins.
-- Criar cenas/inputs e gerenciar ownership/referências nativas.
-- Expor superfícies de renderização Preview e Program ao frontend sem passar quadros em base64 pelo IPC.
-- Migrar CUT/FADE, mixer, gravação e streaming do fallback Canvas para libobs, por etapas.
-- Testar em Windows 10/11 com GPU e dispositivos reais, e empacotar bibliotecas/plugins com respeito à GPL.
 
-A branch `main` deve continuar estável. Nenhum build, screenshot ou teste real da libobs foi executado nesta sessão.
+- Criar cenas/inputs e gerenciar ownership/referências nativas dentro do worker.
+- Expor duas superfícies de renderização independentes para Preview e Program.
+- Incorporar os displays aos HWND da janela Tauri sem transportar quadros em base64 pelo IPC.
+- Conectar CUT/FADE ao estado real das fontes libobs.
+- Migrar áudio, gravação e streaming por etapas.
+- Testar Windows 10/11 com GPU e dispositivos físicos e revisar empacotamento/licenças dos componentes OBS.
 
-## Incremento: ciclo de vida e diagnóstico
-O runtime preserva a versão detectada para consultas posteriores de `libobs_status` e inclui limpeza de último recurso no encerramento do processo Tauri (Drop). `stop_libobs` continua sendo a forma preferida de encerramento ordenado. Foi adicionado teste unitário de encerramento idempotente sem inicialização. Nenhum desses comportamentos foi validado em Windows nesta sessão.
-
-## Bloqueio de validação
-A tentativa de clonar o repositório via Git HTTPS neste ambiente falhou por resolução DNS (`Could not resolve host: github.com`). Os arquivos foram lidos e alterados pela integração GitHub, mas não foi possível executar `npm ci`, `npm run build`, `cargo test` ou validar o carregamento real da DLL. Não considerar a integração pronta até CI e testes manuais passarem.
+A branch main permanece estável e não recebe este incremento.

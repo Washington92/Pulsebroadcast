@@ -1,8 +1,8 @@
 [package]
 name = "pulse-broadcast"
 version = "0.1.0"
-description = "PULSE Broadcast desktop"
-authors = ["PULSE Broadcast contributors"]
+description = "wMix desktop"
+authors = ["wMix contributors"]
 edition = "2021"
 
 [lib]
@@ -16,4 +16,5 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 libloading = "0.8"
