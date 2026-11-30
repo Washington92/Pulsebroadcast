@@ -13,6 +13,8 @@ O painel permite:
 - Preparar uma cena no Preview do OBS.
 - Executar CUT direto para Program com `SetCurrentProgramScene`.
 - Executar TAKE usando a transição atualmente selecionada no OBS Studio.
+- Atualizar os nomes de Preview e Program quando o OBS envia eventos de mudança.
+- Acompanhar alterações externas de Studio Mode; ao reativá-lo, consultar novamente a cena atual de Preview e ignorar respostas atrasadas se uma mudança mais recente já chegou.
 
 A senha é mantida somente em memória durante a tentativa de conexão; não é persistida nem registrada em logs.
 
@@ -32,6 +34,7 @@ Para preparar Preview e usar TAKE, o **Studio Mode** do OBS precisa estar ativo.
 - Os monitores e o compositor local do wMix continuam independentes.
 - O controle remoto não transforma o OBS em um segundo motor interno do wMix nem cria duas saídas de vídeo independentes.
 - Não há reconexão automática; após perda da conexão, conecte novamente.
+- O painel aparece em **Controles avançados** e funciona como superfície de controle remoto. Ele não sincroniza automaticamente os botões CUT/FADE do switcher principal com o OBS nem incorpora vídeo aos monitores locais.
 - A conexão WebSocket real com uma instalação OBS e o uso de CUT/TAKE em hardware ainda exigem homologação manual em Windows 10/11.
 - A integração libobs nativa continua experimental; o smoke test isolado não equivale à incorporação de HWND no Tauri.
 
@@ -44,4 +47,4 @@ Para preparar Preview e usar TAKE, o **Studio Mode** do OBS precisa estar ativo.
 
 ## Testes
 
-`tests/obs.test.mjs` cobre handshake, autenticação/validação de URL, atualização do estado, consulta de cenas, comandos Preview/Program/TAKE e limpeza de requisições pendentes com WebSocket simulado. Esses testes validam o protocolo do cliente, não uma sessão com OBS Studio real.
+`tests/obs.test.mjs` cobre handshake, autenticação/validação de URL, atualização do estado, consulta de cenas, comandos Preview/Program/TAKE, eventos externos de Preview/Program/Studio Mode, descarte de respostas atrasadas e limpeza de requisições pendentes com WebSocket simulado. Esses testes validam o protocolo do cliente, não uma sessão com OBS Studio real.

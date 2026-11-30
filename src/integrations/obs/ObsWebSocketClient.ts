@@ -34,6 +34,7 @@ export class ObsWebSocketClient {
   private pending = new Map<string, PendingRequest>();
   private sequence = 0;
   private generation = 0;
+  private previewSyncSequence = 0;
   private state: ObsStudioState = { connected: false, studioMode: false, previewScene: null, programScene: null };
   onStateChange?: (state: ObsStudioState) => void;
   onSceneListChanged?: () => void;
@@ -81,8 +82,25 @@ export class ObsWebSocketClient {
             const data = (message.d?.eventData ?? {}) as Record<string, unknown>;
             if (type === "SceneListChanged") this.onSceneListChanged?.();
             if (type === "CurrentProgramSceneChanged") this.publish({ programScene: String(data.sceneName ?? "") });
-            if (type === "CurrentPreviewSceneChanged") this.publish({ previewScene: String(data.sceneName ?? "") });
-            if (type === "StudioModeStateChanged") this.publish({ studioMode: data.studioModeEnabled === true });
+            if (type === "CurrentPreviewSceneChanged") {
+              ++this.previewSyncSequence;
+              this.publish({ previewScene: String(data.sceneName ?? "") });
+            }
+            if (type === "StudioModeStateChanged") {
+              const studioMode = data.studioModeEnabled === true;
+              const syncSequence = ++this.previewSyncSequence;
+              this.publish({ studioMode, previewScene: null });
+              if (studioMode) {
+                void this.request("GetCurrentPreviewScene").then(response => {
+                  if (syncSequence !== this.previewSyncSequence || !this.state.studioMode) return;
+                  this.publish({
+                    previewScene: typeof response.currentPreviewSceneName === "string"
+                      ? response.currentPreviewSceneName
+                      : null
+                  });
+                }).catch(() => undefined);
+              }
+            }
           } else if (message.op === 7) {
             const id = String(message.d?.requestId ?? "");
             const pending = this.pending.get(id);
@@ -175,6 +193,7 @@ export class ObsWebSocketClient {
 
   disconnect(): void {
     ++this.generation;
+    ++this.previewSyncSequence;
     const socket = this.socket;
     this.socket = null;
     if (socket) { socket.onclose = null; socket.onmessage = null; socket.onerror = null; socket.close(); }

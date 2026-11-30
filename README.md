@@ -10,7 +10,7 @@ O Preview de cenas preparadas usa Canvas independente; permite selecionar a câm
 
 **OBS Studio:** existe um adaptador opcional OBS WebSocket v5 com autenticação challenge-response, leitura de cenas/Studio Mode e comandos remotos para preparar Preview, executar CUT direto para Program e TAKE usando a transição selecionada no OBS. A conexão é explícita e as credenciais permanecem somente em memória. Esse controle remoto atua no OBS Studio; ele **não transporta o vídeo do OBS para os monitores do wMix** e não substitui o compositor local nem o futuro motor libobs.
 
-**Desktop:** o workflow Windows concluiu com sucesso o build Tauri e verificou a presença do FFmpeg no pacote no commit `9dc748f5`. Isso valida a compilação do instalador no CI, não a instalação em hardware físico nem a compatibilidade final em todas as máquinas Windows 10/11.
+**Desktop:** o workflow Windows compila e empacota o instalador Tauri/NSIS e verifica a inclusão do executável FFmpeg. Um CI verde comprova compilação e empacotamento no runner Windows; não comprova instalação, estabilidade ou compatibilidade em hardware físico.
 
 ## Desenvolvimento
 
@@ -26,11 +26,11 @@ O build executa `tsc -b && vite build`. Para conferir resultados automatizados, 
 
 ## Roteiro técnico
 
-1. Garantir build e testes de regressão de CUT, FADE, PiP, remoção de fonte e gravação.
-2. Melhorar a transição entre composições completas com fontes em movimento, tratamento de fonte indisponível e medição de desempenho.
-3. Adicionar um adaptador OBS WebSocket opcional com conexão configurável, autenticação e consulta de Preview/Program (OBS Studio Mode); nunca expor credenciais no frontend publicado.
-4. Validar o empacotamento Tauri em Windows 10/11 e permissões de captura; depois testar integração OBS em ambiente real.
-5. Documentar limites de codecs, formatos de gravação, recuperação de falhas e requisitos de hardware.
+1. Homologar o adaptador OBS WebSocket v5 em uma sessão real do OBS no Windows, incluindo troca externa de cenas, Studio Mode, Preview, Program, CUT e TAKE.
+2. Evoluir o worker libobs isolado para criar e destruir cenas/fontes com ownership explícito e tratamento de perda/recuperação de dispositivos.
+3. Incorporar duas superfícies nativas independentes (Preview e Program) em HWNDs filhos da janela Tauri, sem transportar quadros por base64/IPC.
+4. Conectar CUT/FADE do switcher às fontes e displays nativos; manter o Canvas como fallback até a validação real.
+5. Homologar áudio, sincronização A/V, gravação, streaming, codecs, desempenho e empacotamento em Windows 10/11.
 
 ## Branches
 

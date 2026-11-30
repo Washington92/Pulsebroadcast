@@ -89,9 +89,14 @@ export function ObsConnectionPanel() {
   return <section aria-label="Conexão opcional OBS Studio" className="rounded-lg border border-border bg-card p-3 text-foreground shadow-sm">
     <div className="mb-2 flex items-center justify-between gap-2">
       <strong className="text-xs">OBS Studio · controle remoto</strong>
-      <span role="status" className={`text-xs ${state.connected ? "text-green-500" : "text-muted-foreground"}`}>
-        {state.connected ? "Conectado" : "Desconectado"}
-      </span>
+      <div className="flex items-center gap-2">
+        {state.connected && <span className={`rounded px-2 py-0.5 text-[10px] ${state.studioMode ? "bg-green-500/10 text-green-500" : "bg-muted text-muted-foreground"}`}>
+          {state.studioMode ? "Studio Mode ativo" : "Studio Mode inativo"}
+        </span>}
+        <span role="status" className={`text-xs ${state.connected ? "text-green-500" : "text-muted-foreground"}`}>
+          {state.connected ? "Conectado" : "Desconectado"}
+        </span>
+      </div>
     </div>
     <p className="mb-2 text-[11px] text-muted-foreground">Os comandos atuam no OBS Studio. O vídeo do OBS ainda não é incorporado aos monitores Preview/Program do wMix.</p>
     {!state.connected ? <div className="flex flex-wrap gap-2">

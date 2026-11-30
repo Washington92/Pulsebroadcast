@@ -118,6 +118,48 @@ test("OBS scene catalog change event notifies the UI without reconnecting", asyn
   client.disconnect();
 });
 
+test("OBS Studio Mode events refresh Preview and ignore stale asynchronous scene responses", async () => {
+  const { client, sockets } = harness();
+  const connection = client.connect("ws://127.0.0.1:4455");
+  const socket = sockets[0];
+  await socket.emit(0, { rpcVersion: 1 });
+  await socket.emit(2, { negotiatedRpcVersion: 1 });
+  await connection;
+
+  await socket.emit(5, {
+    eventType: "CurrentPreviewSceneChanged",
+    eventData: { sceneName: "Cena anterior" }
+  });
+  assert.equal(client.snapshot().previewScene, "Cena anterior");
+
+  await socket.emit(5, {
+    eventType: "StudioModeStateChanged",
+    eventData: { studioModeEnabled: false }
+  });
+  assert.equal(client.snapshot().studioMode, false);
+  assert.equal(client.snapshot().previewScene, null);
+
+  await socket.emit(5, {
+    eventType: "StudioModeStateChanged",
+    eventData: { studioModeEnabled: true }
+  });
+  const previewRequest = socket.sent.at(-1);
+  assert.equal(previewRequest.d.requestType, "GetCurrentPreviewScene");
+
+  await socket.emit(5, {
+    eventType: "CurrentPreviewSceneChanged",
+    eventData: { sceneName: "Cena mais recente" }
+  });
+  await socket.emit(7, {
+    requestId: previewRequest.d.requestId,
+    requestStatus: { result: true },
+    responseData: { currentPreviewSceneName: "Resposta antiga" }
+  });
+  assert.equal(client.snapshot().studioMode, true);
+  assert.equal(client.snapshot().previewScene, "Cena mais recente");
+  client.disconnect();
+});
+
 test("OBS connection panel refreshes scene choices when OBS reports SceneListChanged", () => {
   const panel = readFileSync(new URL("../src/components/pulse/ObsConnectionPanel.tsx", import.meta.url), "utf8");
   assert.ok(panel.includes("obs.onSceneListChanged ="));

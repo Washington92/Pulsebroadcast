@@ -1,17 +1,31 @@
-# PULSE Broadcast — Roadmap
+# wMix — Roadmap técnico
 
-## v0.1: interface
-- [x] Estrutura React + TypeScript + Vite
-- [x] Preview e Program simulados
-- [x] Inputs e transições demonstrativos
-- [x] Dual Canvas simulado
-- [ ] Empacotamento Tauri
+## Implementado no repositório
 
-## Próximas etapas
-- [ ] Integração OBS WebSocket
-- [ ] Captura e reprodução reais
-- [ ] Mixer de áudio real
-- [ ] Saídas 16:9 e 9:16 independentes
-- [ ] Multistream RTMP/RTMPS e testes por plataforma
+- [x] Interface React + TypeScript + Vite com Preview/Program, fontes, transições, áudio e gravação local via APIs web.
+- [x] Adaptador opcional OBS WebSocket v5: autenticação challenge-response, catálogo de cenas, Studio Mode, Preview, Program, CUT e TAKE remoto.
+- [x] Atualização de nomes de cenas por eventos do OBS, inclusive ao alternar Studio Mode externamente.
+- [x] Runtime libobs 33.0.1 isolado em processo worker, com protocolo IPC JSON Lines, timeout e encerramento controlado.
+- [x] CI de frontend (testes, TypeScript e Vite), Rust (testes e check), testes de encoder/RTMP/bridge e build Tauri/NSIS para Windows.
+- [x] Smoke test separado de libobs 33.0.1 no Windows CI: módulos core, D3D11, DirectShow, dois displays nativos e CUT sintético.
 
-A interface atual não transmite nem captura vídeo. Botões de transição apenas mudam o estado demonstrativo.
+## Limites atuais — não considerar concluído
+
+- [ ] O painel OBS controla outra instância do OBS por WebSocket; ele não envia quadros do OBS para os monitores do wMix.
+- [ ] Os quadros Preview/Program principais do wMix continuam no compositor Canvas.
+- [ ] O worker libobs ainda não cria fontes/cenas nem incorpora HWNDs nativos à janela Tauri.
+- [ ] O smoke test de libobs valida o runtime em processo separado de teste; não comprova a integração dos dois displays na interface wMix.
+- [ ] A captura física de webcam via DirectShow é opt-in e precisa de validação em uma máquina com câmera real.
+
+## Próximos incrementos
+
+1. Homologar OBS WebSocket real no Windows, incluindo eventos externos de Preview/Program e Studio Mode.
+2. Implementar ciclo de vida nativo de fontes/cenas dentro do worker, com ownership e cleanup explícitos.
+3. Criar duas superfícies obs_display independentes e incorporá-las em HWNDs filhos da janela Tauri.
+4. Ligar CUT/FADE ao estado nativo e validar perda/recuperação de fontes antes de substituir o Canvas.
+5. Homologar áudio, sincronização A/V, gravação, streaming, latência, desempenho e instalador em Windows 10/11.
+
+## Regra de estabilidade
+
+- `main` permanece estável e não recebe incrementos experimentais diretamente.
+- Todo desenvolvimento de motor, integração OBS/libobs e UI segue em `develop` e deve passar pelos workflows aplicáveis antes de ser promovido.
