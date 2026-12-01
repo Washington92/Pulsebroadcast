@@ -231,11 +231,14 @@ test("OBS panel and main switcher share one connection and remote scene state", 
   assert.ok(panel.includes("useObsStudio()"));
   assert.ok(panel.includes("obsStudioStore.connect(endpoint, secret)"));
   assert.ok(app.includes("obsScenes={obsStudio.scenes}"));
+  assert.ok(app.includes("obsStudioMode={obsStudio.studioMode}"));
   assert.ok(app.includes("obsTake={(scene, mode, durationMs) => obsStudioStore.take(scene, mode, durationMs)}"));
   assert.ok(app.includes("obsPrepare={scene => obsStudioStore.prepare(scene)}"));
   assert.ok(switcher.includes("const nativeMode = Boolean(nativeAdd) && !obsConnected"));
   assert.ok(switcher.includes("OBS STUDIO · REMOTO"));
   assert.ok(switcher.includes("disabled={obsConnected}"));
+  assert.ok(switcher.includes("Ative o Studio Mode do OBS para executar TAKE."));
+  assert.ok(switcher.includes("!obsConnected && nativeGetTransform"));
 });
 
 test("OBS 33.0.1 display interop passes the background color to both independent displays", () => {
