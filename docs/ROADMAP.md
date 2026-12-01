@@ -5,13 +5,14 @@
 - [x] Interface React + TypeScript + Vite com Preview/Program, fontes, transições, áudio e gravação local via APIs web.
 - [x] Adaptador opcional OBS WebSocket v5: autenticação challenge-response, catálogo de cenas, Studio Mode, Preview, Program, CUT e TAKE remoto.
 - [x] Atualização de nomes de cenas por eventos do OBS, inclusive ao alternar Studio Mode externamente.
+- [x] Store OBS compartilhado entre painel avançado e switcher principal: seleção de cena, Preview, CUT e TAKE/AUTO remoto.
 - [x] Runtime libobs 33.0.1 isolado em processo worker, com protocolo IPC JSON Lines, timeout e encerramento controlado.
 - [x] CI de frontend (testes, TypeScript e Vite), Rust (testes e check), testes de encoder/RTMP/bridge e build Tauri/NSIS para Windows.
 - [x] Smoke test separado de libobs 33.0.1 no Windows CI: módulos core, D3D11, DirectShow, dois displays nativos e CUT sintético.
 
 ## Limites atuais — não considerar concluído
 
-- [ ] O painel OBS controla outra instância do OBS por WebSocket; ele não envia quadros do OBS para os monitores do wMix.
+- [ ] O painel e o switcher principal controlam outra instância do OBS por WebSocket; os monitores mostram os nomes das cenas, mas ainda não recebem quadros de vídeo do OBS.
 - [ ] Os quadros Preview/Program principais do wMix continuam no compositor Canvas.
 - [ ] O worker libobs ainda não cria fontes/cenas nem incorpora HWNDs nativos à janela Tauri.
 - [ ] O smoke test de libobs valida o runtime em processo separado de teste; não comprova a integração dos dois displays na interface wMix.

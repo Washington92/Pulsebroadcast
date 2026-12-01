@@ -4,6 +4,33 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 
+
+function storeHarness() {
+  const source = readFileSync(new URL("../src/integrations/obs/ObsStudioStore.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const context = { exports: {} };
+  vm.runInNewContext(compiled, context, { filename: "ObsStudioStore.js" });
+  const state = { connected: false, studioMode: false, previewScene: null, programScene: null };
+  const calls = [];
+  let client;
+  const publish = patch => { Object.assign(state, patch); client.onStateChange?.({ ...state }); };
+  client = {
+    onStateChange: undefined, onSceneListChanged: undefined,
+    async connect(url, password) { calls.push(["connect", url, password]); publish({ connected: true }); },
+    disconnect() { publish({ connected: false, studioMode: false, previewScene: null, programScene: null }); },
+    async refresh() { calls.push(["refresh"]); return { ...state }; },
+    async scenes() { calls.push(["scenes"]); return ["Cena ao vivo", "Próxima cena"]; },
+    async setStudioModeEnabled(enabled) { calls.push(["studio", enabled]); publish({ studioMode: enabled, ...(enabled ? {} : { previewScene: null }) }); },
+    async setCurrentPreviewScene(sceneName) {
+      if (!state.studioMode) throw new Error("Enable OBS Studio Mode before preparing Preview.");
+      calls.push(["preview", sceneName]); publish({ previewScene: sceneName });
+    },
+    async setCurrentProgramScene(sceneName) { calls.push(["program", sceneName]); publish({ programScene: sceneName }); },
+    async triggerStudioTransition() { calls.push(["take"]); publish({ programScene: state.previewScene }); },
+  };
+  return { store: new context.exports.ObsStudioStore(client), client, calls };
+}
+
 function harness() {
   const sockets = [];
   class FakeWebSocket {
@@ -160,11 +187,55 @@ test("OBS Studio Mode events refresh Preview and ignore stale asynchronous scene
   client.disconnect();
 });
 
-test("OBS connection panel refreshes scene choices when OBS reports SceneListChanged", () => {
+
+test("OBS refresh does not overwrite newer Preview and Program events with stale responses", async () => {
+  const { client, sockets } = harness();
+  const connection = client.connect("ws://127.0.0.1:4455");
+  const socket = sockets[0];
+  await socket.emit(0, { rpcVersion: 1 });
+  await socket.emit(2, { negotiatedRpcVersion: 1 });
+  await connection;
+  const refreshing = client.refresh();
+  const modeRequest = socket.sent.find(x => x.d?.requestType === "GetStudioModeEnabled");
+  const programRequest = socket.sent.find(x => x.d?.requestType === "GetCurrentProgramScene");
+  await socket.emit(5, { eventType: "CurrentProgramSceneChanged", eventData: { sceneName: "Programa atual" } });
+  await socket.emit(5, { eventType: "CurrentPreviewSceneChanged", eventData: { sceneName: "Preview atual" } });
+  await socket.emit(7, { requestId: modeRequest.d.requestId, requestStatus: { result: true }, responseData: { studioModeEnabled: true } });
+  await socket.emit(7, { requestId: programRequest.d.requestId, requestStatus: { result: true }, responseData: { currentProgramSceneName: "Programa antigo" } });
+  await Promise.resolve();
+  const previewRequest = socket.sent.find(x => x.d?.requestType === "GetCurrentPreviewScene");
+  await socket.emit(7, { requestId: previewRequest.d.requestId, requestStatus: { result: true }, responseData: { currentPreviewSceneName: "Preview antigo" } });
+  const snapshot = await refreshing;
+  assert.equal(snapshot.programScene, "Programa atual");
+  assert.equal(snapshot.previewScene, "Preview atual");
+  client.disconnect();
+});
+
+test("Shared OBS store routes main switcher CUT and TAKE to the connected OBS client", async () => {
+  const { store, calls } = storeHarness();
+  await store.connect("ws://127.0.0.1:4455");
+  await store.setStudioMode(true);
+  await store.take("Cena ao vivo", "cut");
+  await store.take("Próxima cena", "auto", 750);
+  assert.deepEqual(calls.filter(call => ["program", "preview", "take"].includes(call[0])), [
+    ["program", "Cena ao vivo"], ["preview", "Próxima cena"], ["take"],
+  ]);
+  assert.equal(store.getSnapshot().programScene, "Próxima cena");
+  assert.deepEqual(store.getSnapshot().scenes, ["Cena ao vivo", "Próxima cena"]);
+});
+
+test("OBS panel and main switcher share one connection and remote scene state", () => {
   const panel = readFileSync(new URL("../src/components/pulse/ObsConnectionPanel.tsx", import.meta.url), "utf8");
-  assert.ok(panel.includes("obs.onSceneListChanged ="));
-  assert.ok(panel.includes("obs.scenes().then(names =>"));
-  assert.ok(panel.includes("setSelectedScene(current => names.includes(current) ? current : names[0] ?? \"\")"));
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const switcher = readFileSync(new URL("../src/components/pulse/Switcher.tsx", import.meta.url), "utf8");
+  assert.ok(panel.includes("useObsStudio()"));
+  assert.ok(panel.includes("obsStudioStore.connect(endpoint, secret)"));
+  assert.ok(app.includes("obsScenes={obsStudio.scenes}"));
+  assert.ok(app.includes("obsTake={(scene, mode, durationMs) => obsStudioStore.take(scene, mode, durationMs)}"));
+  assert.ok(app.includes("obsPrepare={scene => obsStudioStore.prepare(scene)}"));
+  assert.ok(switcher.includes("const nativeMode = Boolean(nativeAdd) && !obsConnected"));
+  assert.ok(switcher.includes("OBS STUDIO · REMOTO"));
+  assert.ok(switcher.includes("disabled={obsConnected}"));
 });
 
 test("OBS 33.0.1 display interop passes the background color to both independent displays", () => {

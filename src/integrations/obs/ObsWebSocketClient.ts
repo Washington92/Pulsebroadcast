@@ -35,6 +35,8 @@ export class ObsWebSocketClient {
   private sequence = 0;
   private generation = 0;
   private previewSyncSequence = 0;
+  private programSyncSequence = 0;
+  private studioModeSyncSequence = 0;
   private state: ObsStudioState = { connected: false, studioMode: false, previewScene: null, programScene: null };
   onStateChange?: (state: ObsStudioState) => void;
   onSceneListChanged?: () => void;
@@ -81,12 +83,16 @@ export class ObsWebSocketClient {
             const type = message.d?.eventType;
             const data = (message.d?.eventData ?? {}) as Record<string, unknown>;
             if (type === "SceneListChanged") this.onSceneListChanged?.();
-            if (type === "CurrentProgramSceneChanged") this.publish({ programScene: String(data.sceneName ?? "") });
+            if (type === "CurrentProgramSceneChanged") {
+              ++this.programSyncSequence;
+              this.publish({ programScene: String(data.sceneName ?? "") });
+            }
             if (type === "CurrentPreviewSceneChanged") {
               ++this.previewSyncSequence;
               this.publish({ previewScene: String(data.sceneName ?? "") });
             }
             if (type === "StudioModeStateChanged") {
+              ++this.studioModeSyncSequence;
               const studioMode = data.studioModeEnabled === true;
               const syncSequence = ++this.previewSyncSequence;
               this.publish({ studioMode, previewScene: null });
@@ -144,6 +150,9 @@ export class ObsWebSocketClient {
   }
 
   async refresh(): Promise<ObsStudioState> {
+    const studioSequence = this.studioModeSyncSequence;
+    const programSequence = this.programSyncSequence;
+    const previewSequence = this.previewSyncSequence;
     const [mode, program] = await Promise.all([
       this.request("GetStudioModeEnabled"),
       this.request("GetCurrentProgramScene")
@@ -151,9 +160,9 @@ export class ObsWebSocketClient {
     const studioMode = mode.studioModeEnabled === true;
     const preview = studioMode ? await this.request("GetCurrentPreviewScene") : null;
     this.publish({
-      studioMode,
-      programScene: typeof program.currentProgramSceneName === "string" ? program.currentProgramSceneName : null,
-      previewScene: typeof preview?.currentPreviewSceneName === "string" ? preview.currentPreviewSceneName : null
+      studioMode: studioSequence === this.studioModeSyncSequence ? studioMode : this.state.studioMode,
+      programScene: programSequence === this.programSyncSequence ? (typeof program.currentProgramSceneName === "string" ? program.currentProgramSceneName : null) : this.state.programScene,
+      previewScene: previewSequence === this.previewSyncSequence ? (typeof preview?.currentPreviewSceneName === "string" ? preview.currentPreviewSceneName : null) : this.state.previewScene
     });
     return this.snapshot();
   }
@@ -169,21 +178,26 @@ export class ObsWebSocketClient {
   }
 
   async setStudioModeEnabled(enabled: boolean): Promise<void> {
+    const studioSequence = ++this.studioModeSyncSequence;
+    const previewSequence = ++this.previewSyncSequence;
     await this.request("SetStudioModeEnabled", { studioModeEnabled: enabled });
-    this.publish({ studioMode: enabled, ...(enabled ? {} : { previewScene: null }) });
+    if (studioSequence !== this.studioModeSyncSequence) return;
+    this.publish({ studioMode: enabled, ...(!enabled && previewSequence === this.previewSyncSequence ? { previewScene: null } : {}) });
   }
 
   async setCurrentPreviewScene(sceneName: string): Promise<void> {
     if (!sceneName.trim()) throw new Error("Choose an OBS scene before preparing Preview.");
     if (!this.state.studioMode) throw new Error("Enable OBS Studio Mode before preparing Preview.");
+    const syncSequence = ++this.previewSyncSequence;
     await this.request("SetCurrentPreviewScene", { sceneName });
-    this.publish({ previewScene: sceneName });
+    if (syncSequence === this.previewSyncSequence) this.publish({ previewScene: sceneName });
   }
 
   async setCurrentProgramScene(sceneName: string): Promise<void> {
     if (!sceneName.trim()) throw new Error("Choose an OBS scene before changing Program.");
+    const syncSequence = ++this.programSyncSequence;
     await this.request("SetCurrentProgramScene", { sceneName });
-    this.publish({ programScene: sceneName });
+    if (syncSequence === this.programSyncSequence) this.publish({ programScene: sceneName });
   }
 
   async triggerStudioTransition(): Promise<void> {
@@ -194,6 +208,8 @@ export class ObsWebSocketClient {
   disconnect(): void {
     ++this.generation;
     ++this.previewSyncSequence;
+    ++this.programSyncSequence;
+    ++this.studioModeSyncSequence;
     const socket = this.socket;
     this.socket = null;
     if (socket) { socket.onclose = null; socket.onmessage = null; socket.onerror = null; socket.close(); }

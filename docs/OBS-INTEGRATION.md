@@ -2,7 +2,7 @@
 
 ## Estado implementado
 
-O wMix possui um adaptador opcional em `src/integrations/obs/ObsWebSocketClient.ts` e um painel de controle remoto em `src/components/pulse/ObsConnectionPanel.tsx`, disponível em **Controles avançados → Motor e conexões**.
+O wMix possui um cliente OBS WebSocket v5 e um store compartilhado em `src/integrations/obs/`. O painel em **Controles avançados → Motor e conexões** e o switcher principal usam a mesma conexão; não existem duas sessões independentes.
 
 O painel permite:
 
@@ -13,6 +13,9 @@ O painel permite:
 - Preparar uma cena no Preview do OBS.
 - Executar CUT direto para Program com `SetCurrentProgramScene`.
 - Executar TAKE usando a transição atualmente selecionada no OBS Studio.
+- Alimentar o switcher principal com a lista e os nomes atuais de Preview/Program do OBS.
+- Enviar CUT e TAKE/AUTO do switcher principal para a mesma sessão OBS.
+- Ignorar respostas antigas de refresh quando eventos mais recentes de Preview, Program ou Studio Mode já chegaram.
 - Atualizar os nomes de Preview e Program quando o OBS envia eventos de mudança.
 - Acompanhar alterações externas de Studio Mode; ao reativá-lo, consultar novamente a cena atual de Preview e ignorar respostas atrasadas se uma mudança mais recente já chegou.
 
@@ -26,15 +29,15 @@ A senha é mantida somente em memória durante a tentativa de conexão; não é 
 4. No wMix, abra **Controles avançados → Motor e conexões → OBS Studio**.
 5. Informe o endereço e a senha e conecte.
 
-Para preparar Preview e usar TAKE, o **Studio Mode** do OBS precisa estar ativo. O botão CUT envia `SetCurrentProgramScene` e altera Program diretamente. O botão TAKE define a cena de Preview e chama `TriggerStudioModeTransition`, respeitando a transição selecionada no próprio OBS.
+Para preparar Preview e usar TAKE, o **Studio Mode** do OBS precisa estar ativo. No switcher principal, selecionar uma cena prepara o Preview; **CUT** envia `SetCurrentProgramScene` e altera Program diretamente; **TAKE/AUTO** prepara a cena e chama `TriggerStudioModeTransition`, respeitando a transição selecionada no próprio OBS. O T-Bar manual fica desabilitado nesse modo.
 
 ## Limites importantes
 
-- O painel controla o OBS remotamente; não recebe nem incorpora quadros de vídeo do OBS nos monitores Preview/Program do wMix.
+- O painel e o switcher principal controlam o OBS remotamente; não recebem nem incorporam quadros de vídeo do OBS nos monitores Preview/Program do wMix. Os monitores mostram os nomes das cenas e um estado visual explícito **OBS REMOTO**, não uma imagem de vídeo simulada.
 - Os monitores e o compositor local do wMix continuam independentes.
 - O controle remoto não transforma o OBS em um segundo motor interno do wMix nem cria duas saídas de vídeo independentes.
 - Não há reconexão automática; após perda da conexão, conecte novamente.
-- O painel aparece em **Controles avançados** e funciona como superfície de controle remoto. Ele não sincroniza automaticamente os botões CUT/FADE do switcher principal com o OBS nem incorpora vídeo aos monitores locais.
+- A gravação, a transmissão e o estado de saída do OBS ainda não são sincronizados; os controles correspondentes ficam desabilitados no modo remoto.
 - A conexão WebSocket real com uma instalação OBS e o uso de CUT/TAKE em hardware ainda exigem homologação manual em Windows 10/11.
 - A integração libobs nativa continua experimental; o smoke test isolado não equivale à incorporação de HWND no Tauri.
 
@@ -47,4 +50,4 @@ Para preparar Preview e usar TAKE, o **Studio Mode** do OBS precisa estar ativo.
 
 ## Testes
 
-`tests/obs.test.mjs` cobre handshake, autenticação/validação de URL, atualização do estado, consulta de cenas, comandos Preview/Program/TAKE, eventos externos de Preview/Program/Studio Mode, descarte de respostas atrasadas e limpeza de requisições pendentes com WebSocket simulado. Esses testes validam o protocolo do cliente, não uma sessão com OBS Studio real.
+`tests/obs.test.mjs` cobre handshake, autenticação/validação de URL, consulta de cenas, comandos Preview/Program/TAKE, eventos externos, descarte de respostas atrasadas, store compartilhado e roteamento do switcher principal com WebSocket simulado. Esses testes validam o protocolo e o roteamento do cliente, não uma sessão com OBS Studio real.
