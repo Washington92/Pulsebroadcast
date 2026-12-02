@@ -28,7 +28,7 @@ function storeHarness() {
     async setCurrentProgramScene(sceneName) { calls.push(["program", sceneName]); publish({ programScene: sceneName }); },
     async triggerStudioTransition() { calls.push(["take"]); publish({ programScene: state.previewScene }); },
   };
-  return { store: new context.exports.ObsStudioStore(client), client, calls };
+  return { store: new context.exports.ObsStudioStore(client), client, calls, resolveObsActionScene: context.exports.resolveObsActionScene };
 }
 
 function harness() {
@@ -224,6 +224,13 @@ test("Shared OBS store routes main switcher CUT and TAKE to the connected OBS cl
   assert.deepEqual(store.getSnapshot().scenes, ["Cena ao vivo", "Próxima cena"]);
 });
 
+test("OBS action target uses confirmed OBS Preview in Studio Mode and the selected scene without it", () => {
+  const { resolveObsActionScene } = storeHarness();
+  assert.equal(resolveObsActionScene(true, "Preview confirmado", "Seleção local antiga"), "Preview confirmado");
+  assert.equal(resolveObsActionScene(true, null, "Seleção local antiga"), null);
+  assert.equal(resolveObsActionScene(false, null, "Cena selecionada"), "Cena selecionada");
+});
+
 test("OBS panel and main switcher share one connection and remote scene state", () => {
   const panel = readFileSync(new URL("../src/components/pulse/ObsConnectionPanel.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
@@ -232,9 +239,15 @@ test("OBS panel and main switcher share one connection and remote scene state", 
   assert.ok(panel.includes("obsStudioStore.connect(endpoint, secret)"));
   assert.ok(app.includes("obsScenes={obsStudio.scenes}"));
   assert.ok(app.includes("obsStudioMode={obsStudio.studioMode}"));
+  assert.ok(app.includes("obsOperationBusy={obsStudio.busy}"));
   assert.ok(app.includes("obsTake={(scene, mode, durationMs) => obsStudioStore.take(scene, mode, durationMs)}"));
   assert.ok(app.includes("obsPrepare={scene => obsStudioStore.prepare(scene)}"));
   assert.ok(switcher.includes("const nativeMode = Boolean(nativeAdd) && !obsConnected"));
+  assert.ok(switcher.includes("resolveObsActionScene(obsStudioMode, obsPreview || null"));
+  assert.ok(switcher.includes("const remoteBusy = obsBusy || obsOperationBusy;"));
+  assert.ok(switcher.includes("disabled={obsConnected && (!obsActionScene || remoteBusy)}"));
+  assert.ok(switcher.includes("disabled={obsConnected && (!obsStudioMode || !obsActionScene || remoteBusy)}"));
+  assert.ok(!switcher.includes("else if (obsTake && !obsBusy)"));
   assert.ok(switcher.includes("OBS STUDIO · REMOTO"));
   assert.ok(switcher.includes("disabled={obsConnected}"));
   assert.ok(switcher.includes("Ative o Studio Mode do OBS para executar TAKE."));

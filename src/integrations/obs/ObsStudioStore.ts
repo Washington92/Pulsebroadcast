@@ -15,6 +15,15 @@ export type ObsStudioSnapshot = ObsStudioState & { scenes: string[]; busy: boole
 const initialState: ObsStudioSnapshot = {
   connected: false, studioMode: false, previewScene: null, programScene: null, scenes: [], busy: false, error: "",
 };
+
+/** Returns only a scene target confirmed by the active OBS operating mode. */
+export function resolveObsActionScene(
+  studioMode: boolean,
+  previewScene: string | null,
+  selectedScene: string | null,
+): string | null {
+  return studioMode ? previewScene : selectedScene;
+}
 /** Owns one OBS connection shared by the advanced panel and the main switcher. */
 export class ObsStudioStore {
   private state: ObsStudioSnapshot = { ...initialState };

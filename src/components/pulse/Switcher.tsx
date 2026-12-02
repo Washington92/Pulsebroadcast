@@ -1,4 +1,5 @@
 import type { AudioInput } from "../../engine/WmixAudioEngine";
+import { resolveObsActionScene } from "../../integrations/obs/ObsStudioStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity, ChevronDown, Copy, ExternalLink, FolderOpen, Headphones, Layers, LayoutGrid,
@@ -125,7 +126,7 @@ function Fader({ value, onChange, level, label }: { value: number; onChange: (n:
 const toDb = (v: number) => (v === 0 ? "-∞" : ((v - 75) * 0.4).toFixed(1));
 
 /* ---------- Main ---------- */
-export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute, nativeAudioCue, nativeAudioRemove, nativeMasterChange, nativeBusVolume, nativeBusSend, nativeSources = [], nativeProgram = null, nativeProgramStream, nativeCut, nativeFade, nativeManualTransition, nativeGetTransform, nativeSetTransform, nativeRecord, nativeRecording = false, nativeOpenTransmissionSettings, nativePerformance, advancedOpen = false, onToggleAdvanced, nativeAdd, nativeRemove, nativeRename, obsScenes = [], obsConnected = false, obsStudioMode = false, obsTake, obsPrepare, obsProgram = "", obsPreview = "", obsRecording = false, obsStreaming = false, obsToggleRecording, obsToggleStreaming }: { nativeAudio?: AudioInput[]; nativeAudioVolume?: (id: string, volume: number) => void; nativeAudioMute?: (id: string, muted: boolean) => void; nativeAudioCue?: (id: string, enabled: boolean) => Promise<void>; nativeAudioRemove?: (id: string) => void; nativeMasterChange?: (volume: number, muted: boolean) => void; nativeBusVolume?: (bus: "a" | "b", volume: number) => void; nativeBusSend?: (id: string, bus: "a" | "b", enabled: boolean) => void; nativeSources?: { id: string; name: string; stream: MediaStream }[]; nativeProgram?: string | null; nativeProgramStream?: MediaStream | null; nativeCut?: (id: string) => void; nativeFade?: (id: string, durationMs: number) => void; nativeManualTransition?: (id: string, progress: number) => void; nativeGetTransform?: (id: string) => { mode: "contain" | "cover" | "stretch"; scale: number; x: number; y: number }; nativeSetTransform?: (id: string, patch: Partial<{ mode: "contain" | "cover" | "stretch"; scale: number; x: number; y: number }>) => void; nativeRecord?: () => Promise<void>; nativeRecording?: boolean; nativeOpenTransmissionSettings?: () => void; nativePerformance?: { fps: number; droppedFrames: number }; advancedOpen?: boolean; onToggleAdvanced?: () => void; nativeAdd?: () => Promise<void>; nativeRemove?: (id: string) => void; nativeRename?: (id: string, name: string) => void; obsScenes?: string[]; obsConnected?: boolean; obsStudioMode?: boolean; obsTake?: (scene: string, mode: "cut" | "auto", durationMs: number) => Promise<void>; obsPrepare?: (scene: string) => Promise<void>; obsProgram?: string; obsPreview?: string; obsRecording?: boolean; obsStreaming?: boolean; obsToggleRecording?: () => Promise<void>; obsToggleStreaming?: () => Promise<void> }) {
+export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute, nativeAudioCue, nativeAudioRemove, nativeMasterChange, nativeBusVolume, nativeBusSend, nativeSources = [], nativeProgram = null, nativeProgramStream, nativeCut, nativeFade, nativeManualTransition, nativeGetTransform, nativeSetTransform, nativeRecord, nativeRecording = false, nativeOpenTransmissionSettings, nativePerformance, advancedOpen = false, onToggleAdvanced, nativeAdd, nativeRemove, nativeRename, obsScenes = [], obsConnected = false, obsStudioMode = false, obsOperationBusy = false, obsTake, obsPrepare, obsProgram = "", obsPreview = "", obsRecording = false, obsStreaming = false, obsToggleRecording, obsToggleStreaming }: { nativeAudio?: AudioInput[]; nativeAudioVolume?: (id: string, volume: number) => void; nativeAudioMute?: (id: string, muted: boolean) => void; nativeAudioCue?: (id: string, enabled: boolean) => Promise<void>; nativeAudioRemove?: (id: string) => void; nativeMasterChange?: (volume: number, muted: boolean) => void; nativeBusVolume?: (bus: "a" | "b", volume: number) => void; nativeBusSend?: (id: string, bus: "a" | "b", enabled: boolean) => void; nativeSources?: { id: string; name: string; stream: MediaStream }[]; nativeProgram?: string | null; nativeProgramStream?: MediaStream | null; nativeCut?: (id: string) => void; nativeFade?: (id: string, durationMs: number) => void; nativeManualTransition?: (id: string, progress: number) => void; nativeGetTransform?: (id: string) => { mode: "contain" | "cover" | "stretch"; scale: number; x: number; y: number }; nativeSetTransform?: (id: string, patch: Partial<{ mode: "contain" | "cover" | "stretch"; scale: number; x: number; y: number }>) => void; nativeRecord?: () => Promise<void>; nativeRecording?: boolean; nativeOpenTransmissionSettings?: () => void; nativePerformance?: { fps: number; droppedFrames: number }; advancedOpen?: boolean; onToggleAdvanced?: () => void; nativeAdd?: () => Promise<void>; nativeRemove?: (id: string) => void; nativeRename?: (id: string, name: string) => void; obsScenes?: string[]; obsConnected?: boolean; obsStudioMode?: boolean; obsOperationBusy?: boolean; obsTake?: (scene: string, mode: "cut" | "auto", durationMs: number) => Promise<void>; obsPrepare?: (scene: string) => Promise<void>; obsProgram?: string; obsPreview?: string; obsRecording?: boolean; obsStreaming?: boolean; obsToggleRecording?: () => Promise<void>; obsToggleStreaming?: () => Promise<void> }) {
   const nativeMode = Boolean(nativeAdd) && !obsConnected;
   const [panelLayout, setPanelLayout] = useState(() => {
     try {
@@ -199,6 +200,10 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
 
   const currentProgramId = nativeMode ? (nativeSources.findIndex(s => s.id === nativeProgram) + 1) : obsConnected ? (sources.find(s => s.name === obsProgram)?.id ?? 0) : programId;
   const currentPreviewId = nativeMode ? (sources.find(s => s.id === previewId)?.id ?? sources.find(s => s.id !== currentProgramId)?.id ?? 0) : obsConnected ? (obsPreview ? (sources.find(s => s.name === obsPreview)?.id ?? 0) : 0) : previewId;
+  const obsActionScene = obsConnected
+    ? resolveObsActionScene(obsStudioMode, obsPreview || null, sources.find(source => source.id === previewId)?.name ?? null)
+    : null;
+  const remoteBusy = obsBusy || obsOperationBusy;
   const liveStream = (id: number) => nativeSources[id - 1]?.stream;
   const renderFrame = (source?: Source, className?: string) => {
     if (obsConnected) return <div className={cn("flex h-full w-full items-center justify-center bg-[#101317] p-4 text-center", className)}>
@@ -237,22 +242,22 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
       return;
     }
     if (obsConnected) {
-      const scene = sources.find(s => s.id === (obsPreview ? currentPreviewId : previewId))?.name;
-      if (!scene || !obsTake || obsBusy) return;
+      const scene = obsActionScene;
+      if (!scene || !obsTake || remoteBusy) return;
       setObsBusy(true); setObsError("");
       void obsTake(scene, "cut", 0).catch(e => setObsError(String(e))).finally(() => setObsBusy(false));
       return;
     }
     if (animRef.current) cancelAnimationFrame(animRef.current);
     complete();
-  }, [complete, nativeMode, obsConnected, obsTake, obsBusy, previewId, currentPreviewId, obsPreview, sources, nativeSources, nativeCut, currentProgramId]);
+  }, [complete, nativeMode, obsConnected, obsTake, remoteBusy, obsActionScene, previewId, currentPreviewId, nativeSources, nativeCut, currentProgramId]);
 
   const auto = useCallback(() => {
     if (nativeMode && nativeFade) { const source = nativeSources[currentPreviewId - 1]; if (source) { nativeFade(source.id, Math.round(durations[transition] * 1000)); setPreviewId(currentProgramId || previewId); } return; }
     if (obsConnected) {
       if (!obsStudioMode) { setObsError("Ative o Studio Mode do OBS para executar TAKE."); return; }
-      const scene = sources.find(s => s.id === (obsPreview ? currentPreviewId : previewId))?.name;
-      if (!scene || !obsTake || obsBusy) return;
+      const scene = obsActionScene;
+      if (!scene || !obsTake || remoteBusy) return;
       setObsBusy(true); setObsError("");
       void obsTake(scene, "auto", Math.round(durations[transition] * 1000)).catch(e => setObsError(String(e))).finally(() => setObsBusy(false));
       return;
@@ -270,7 +275,7 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
       }
     };
     animRef.current = requestAnimationFrame(step);
-  }, [durations, transition, complete, nativeMode, obsConnected, obsStudioMode, obsPreview, obsTake, obsBusy, previewId, currentPreviewId, sources, nativeSources, nativeFade, currentProgramId]);
+  }, [durations, transition, complete, nativeMode, obsConnected, obsStudioMode, obsTake, remoteBusy, obsActionScene, previewId, currentPreviewId, nativeSources, nativeFade, currentProgramId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -444,8 +449,8 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
                   className="w-14 rounded border border-border bg-background px-1 py-1 text-right font-mono" />
               </label>
               <div className="grid grid-cols-2 gap-1">
-                <button onClick={auto} title={obsConnected ? "Executar TAKE usando a transição selecionada no OBS" : "Transição automática · Enter"} disabled={obsConnected && (!obsStudioMode || (!obsPreview && !previewId))} className="min-h-10 rounded bg-primary text-xs font-bold text-primary-foreground disabled:opacity-40">{obsConnected ? "TAKE" : "AUTO"}</button>
-                <button onClick={cut} title="Corte imediato · Espaço" className="min-h-10 rounded border border-border bg-secondary text-xs font-bold hover:bg-accent">CUT</button>
+                <button onClick={auto} title={obsConnected ? "Executar TAKE usando a transição selecionada no OBS" : "Transição automática · Enter"} disabled={obsConnected && (!obsStudioMode || !obsActionScene || remoteBusy)} className="min-h-10 rounded bg-primary text-xs font-bold text-primary-foreground disabled:opacity-40">{obsConnected ? "TAKE" : "AUTO"}</button>
+                <button onClick={cut} title="Corte imediato · Espaço" disabled={obsConnected && (!obsActionScene || remoteBusy)} className="min-h-10 rounded border border-border bg-secondary text-xs font-bold hover:bg-accent disabled:opacity-40">CUT</button>
               </div>
             </div>
             <div className="flex min-w-0 flex-col items-center rounded-md border border-border/60 bg-background/40 px-1 py-2">
@@ -555,8 +560,8 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
                     className={cn("rounded-md border bg-card p-1 transition-shadow",
                       isPgm ? "glow-pgm border-transparent" : isPvw ? "glow-pvw border-transparent" : "border-border")}>
                     <button className="relative block aspect-video max-h-28 w-full overflow-hidden rounded-sm bg-background"
-                      onClick={() => { setPreviewId(s.id); if (obsConnected && obsPrepare) { if (obsStudioMode) void obsPrepare(s.name).catch(e => setObsError(String(e))); else setObsError("Ative o Studio Mode do OBS antes de preparar o Preview."); } }} onDoubleClick={() => { if (nativeMode && nativeCut) { nativeCut(nativeSources[s.id - 1].id); } else if (!obsConnected) { setPreviewId(s.id); setTimeout(cut, 0); } else if (obsTake && !obsBusy) { setObsBusy(true); void obsTake(s.name, "cut", 0).catch(e => setObsError(String(e))).finally(() => setObsBusy(false)); } }}
-                      title="Clique: preview · Duplo clique: corte">
+                      onClick={() => { setPreviewId(s.id); if (obsConnected && obsPrepare) { if (obsStudioMode) void obsPrepare(s.name).catch(e => setObsError(String(e))); else setObsError("Studio Mode desligado: use CUT para enviar a cena selecionada diretamente ao Program; ative-o para preparar Preview e usar TAKE."); } }} onDoubleClick={() => { if (nativeMode && nativeCut) { nativeCut(nativeSources[s.id - 1].id); } else if (!obsConnected) { setPreviewId(s.id); setTimeout(cut, 0); }  }}
+                      title={obsConnected ? (obsStudioMode ? "Clique: preparar Preview · Use CUT/TAKE no console" : "Clique: selecionar cena · Use CUT no console") : "Clique: preview · Duplo clique: corte"}>
                       {renderFrame(s)}
                       {(isPvw || isPgm) && <span className="absolute inset-x-1 top-1 flex flex-wrap gap-1 text-[9px] font-bold leading-none">
                         {isPvw && <span className="rounded bg-tally-pvw px-1.5 py-1 text-primary-foreground">Preview</span>}
