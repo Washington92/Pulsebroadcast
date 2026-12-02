@@ -243,7 +243,9 @@ test("OBS panel and main switcher share one connection and remote scene state", 
   assert.ok(app.includes("obsTake={(scene, mode, durationMs) => obsStudioStore.take(scene, mode, durationMs)}"));
   assert.ok(app.includes("obsPrepare={scene => obsStudioStore.prepare(scene)}"));
   assert.ok(switcher.includes("const nativeMode = Boolean(nativeAdd) && !obsConnected"));
-  assert.ok(switcher.includes("resolveObsActionScene(obsStudioMode, obsPreview || null"));
+  assert.ok(switcher.includes("resolveObsActionScene(obsStudioMode, obsPreview || null, selectedObsScene)"));
+  assert.ok(switcher.includes("const [obsSelectedSceneName, setObsSelectedSceneName] = useState<string | null>(null);"));
+  assert.ok(switcher.includes("sources.find(source => source.name === obsSelectedSceneName)?.name ?? null"));
   assert.ok(switcher.includes("const remoteBusy = obsBusy || obsOperationBusy;"));
   assert.ok(switcher.includes("disabled={obsConnected && (!obsActionScene || remoteBusy)}"));
   assert.ok(switcher.includes("disabled={obsConnected && (!obsStudioMode || !obsActionScene || remoteBusy)}"));

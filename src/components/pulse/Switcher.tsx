@@ -176,6 +176,7 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
   const [obsBusy, setObsBusy] = useState(false);
   const [programId, setProgramId] = useState(0);
   const [previewId, setPreviewId] = useState(0);
+  const [obsSelectedSceneName, setObsSelectedSceneName] = useState<string | null>(null);
   const [transition, setTransition] = useState<TransitionType>("Fade");
   const [safeAreas, setSafeAreas] = useState(false);
   const [durations, setDurations] = useState<Record<TransitionType, number>>({ Fade: 0.5, Merge: 1, Wipe: 1, Slide: 1 });
@@ -200,10 +201,14 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
 
   const currentProgramId = nativeMode ? (nativeSources.findIndex(s => s.id === nativeProgram) + 1) : obsConnected ? (sources.find(s => s.name === obsProgram)?.id ?? 0) : programId;
   const currentPreviewId = nativeMode ? (sources.find(s => s.id === previewId)?.id ?? sources.find(s => s.id !== currentProgramId)?.id ?? 0) : obsConnected ? (obsPreview ? (sources.find(s => s.name === obsPreview)?.id ?? 0) : 0) : previewId;
+  const selectedObsScene = sources.find(source => source.name === obsSelectedSceneName)?.name ?? null;
   const obsActionScene = obsConnected
-    ? resolveObsActionScene(obsStudioMode, obsPreview || null, sources.find(source => source.id === previewId)?.name ?? null)
+    ? resolveObsActionScene(obsStudioMode, obsPreview || null, selectedObsScene)
     : null;
   const remoteBusy = obsBusy || obsOperationBusy;
+  useEffect(() => {
+    setObsSelectedSceneName(null);
+  }, [obsConnected, obsStudioMode]);
   const liveStream = (id: number) => nativeSources[id - 1]?.stream;
   const renderFrame = (source?: Source, className?: string) => {
     if (obsConnected) return <div className={cn("flex h-full w-full items-center justify-center bg-[#101317] p-4 text-center", className)}>
@@ -374,7 +379,7 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
         <div className="glow-pvw flex min-w-0 flex-col overflow-hidden rounded-md bg-card">
           <div className="flex h-9 shrink-0 items-center gap-2 px-3 text-xs">
             <span className="rounded bg-tally-pvw px-2 py-0.5 text-[10px] font-bold text-primary-foreground">PREVIEW</span>{obsConnected && <span className="rounded border border-primary/40 px-1.5 py-0.5 text-[9px] text-primary">OBS REMOTO</span>}
-            <span className="font-mono text-muted-foreground">{currentPreviewId || "—"}</span><span className="min-w-0 flex-1 truncate font-medium">{obsConnected ? (obsStudioMode ? obsPreview || "Sem cena" : "Studio Mode desligado") : pvw?.name ?? "Sem fonte"}</span>
+            <span className="font-mono text-muted-foreground">{currentPreviewId || "—"}</span><span className="min-w-0 flex-1 truncate font-medium">{obsConnected ? (obsStudioMode ? obsPreview || "Sem cena" : obsSelectedSceneName ? `CUT → ${obsSelectedSceneName}` : "Studio Mode desligado · selecione uma cena") : pvw?.name ?? "Sem fonte"}</span>
             {!obsConnected && nativeGetTransform && nativeSetTransform && <button type="button" aria-pressed={editPreview} onClick={() => setEditPreview(v => !v)} className={cn(btn, "h-6 shrink-0 px-2 text-[10px]", editPreview && "border-red-500 text-red-400")}><Pencil className="h-3 w-3" />{editPreview ? "Concluir" : "Transformar"}</button>}
           </div>
           <div className="relative mx-2 min-h-0 flex-1 overflow-hidden rounded bg-background">
@@ -557,14 +562,26 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
                 const source = nativeMode ? nativeSources[s.id - 1] : undefined;
                 return (
                   <div key={s.id}
+                    const isObsSelected = obsConnected && !obsStudioMode && s.name === obsSelectedSceneName;
+                      <div key={s.id}
                     className={cn("rounded-md border bg-card p-1 transition-shadow",
-                      isPgm ? "glow-pgm border-transparent" : isPvw ? "glow-pvw border-transparent" : "border-border")}>
+                      isPgm ? "glow-pgm border-transparent" : (isPvw || isObsSelected) ? "glow-pvw border-transparent" : "border-border")}>
                     <button className="relative block aspect-video max-h-28 w-full overflow-hidden rounded-sm bg-background"
-                      onClick={() => { setPreviewId(s.id); if (obsConnected && obsPrepare) { if (obsStudioMode) void obsPrepare(s.name).catch(e => setObsError(String(e))); else setObsError("Studio Mode desligado: use CUT para enviar a cena selecionada diretamente ao Program; ative-o para preparar Preview e usar TAKE."); } }} onDoubleClick={() => { if (nativeMode && nativeCut) { nativeCut(nativeSources[s.id - 1].id); } else if (!obsConnected) { setPreviewId(s.id); setTimeout(cut, 0); }  }}
-                      title={obsConnected ? (obsStudioMode ? "Clique: preparar Preview · Use CUT/TAKE no console" : "Clique: selecionar cena · Use CUT no console") : "Clique: preview · Duplo clique: corte"}>
+                      onClick={() => {
+                        if (obsConnected) {
+                          if (obsStudioMode && obsPrepare) void obsPrepare(s.name).catch(e => setObsError(String(e)));
+                          else if (!obsStudioMode) { setObsSelectedSceneName(s.name); setObsError(""); }
+                        } else setPreviewId(s.id);
+                      }}
+                      onDoubleClick={() => {
+                        if (nativeMode && nativeCut) nativeCut(nativeSources[s.id - 1].id);
+                        else if (!obsConnected) { setPreviewId(s.id); setTimeout(cut, 0); }
+                      }}
+                      title={obsConnected ? (obsStudioMode ? "Clique: preparar Preview · Use CUT/TAKE no console" : "Clique: selecionar cena para CUT no console") : "Clique: preview · Duplo clique: corte"}>
                       {renderFrame(s)}
-                      {(isPvw || isPgm) && <span className="absolute inset-x-1 top-1 flex flex-wrap gap-1 text-[9px] font-bold leading-none">
+                      {(isPvw || isPgm || isObsSelected) && <span className="absolute inset-x-1 top-1 flex flex-wrap gap-1 text-[9px] font-bold leading-none">
                         {isPvw && <span className="rounded bg-tally-pvw px-1.5 py-1 text-primary-foreground">Preview</span>}
+                        {isObsSelected && <span className="rounded bg-tally-pvw px-1.5 py-1 text-primary-foreground">CUT</span>}
                         {isPgm && <span className="rounded bg-tally-pgm px-1.5 py-1 text-destructive-foreground">Programa</span>}
                       </span>}
                       {s.remaining && <span className="absolute bottom-0.5 right-1 rounded bg-background/80 px-1 font-mono text-[9px] font-bold">{s.remaining}</span>}
@@ -611,8 +628,8 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
                     {!obsConnected && <input type="range" min={0} max={100} value={s.gain} aria-label={`Ganho ${s.name}`}
                       onChange={(e) => update(s.id, { gain: +e.target.value })} className="mt-1 h-1 w-full accent-primary" />}
                   </div>
-                );
-              })}
+                    );
+                  })}
             </div>
           </div>
         )}
