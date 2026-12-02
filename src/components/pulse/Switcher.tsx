@@ -560,10 +560,9 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
               {sources.map((s) => {
                 const isPgm = s.id === currentProgramId, isPvw = s.id === currentPreviewId;
                 const source = nativeMode ? nativeSources[s.id - 1] : undefined;
+                const isObsSelected = obsConnected && !obsStudioMode && s.name === obsSelectedSceneName;
                 return (
                   <div key={s.id}
-                    const isObsSelected = obsConnected && !obsStudioMode && s.name === obsSelectedSceneName;
-                      <div key={s.id}
                     className={cn("rounded-md border bg-card p-1 transition-shadow",
                       isPgm ? "glow-pgm border-transparent" : (isPvw || isObsSelected) ? "glow-pvw border-transparent" : "border-border")}>
                     <button className="relative block aspect-video max-h-28 w-full overflow-hidden rounded-sm bg-background"
@@ -628,8 +627,8 @@ export function Switcher({ nativeAudio = [], nativeAudioVolume, nativeAudioMute,
                     {!obsConnected && <input type="range" min={0} max={100} value={s.gain} aria-label={`Ganho ${s.name}`}
                       onChange={(e) => update(s.id, { gain: +e.target.value })} className="mt-1 h-1 w-full accent-primary" />}
                   </div>
-                    );
-                  })}
+                );
+              })}
             </div>
           </div>
         )}
