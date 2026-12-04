@@ -4,7 +4,7 @@
 
 A libobs será o motor audiovisual do wMix; a interface React/Tauri continuará própria. O objetivo de produção é manter o motor em um processo nativo separado e apresentar os monitores por janelas-filhas nativas (`HWND`), sem transportar vídeo bruto por JSON/base64 no IPC do Tauri.
 
-O código atual em `src-tauri/src/libobs_runtime.rs` é uma etapa experimental de inicialização **dentro do processo Tauri**. Não deve ser tratado como arquitetura final nem como prova de Preview/Program nativos.
+O código em `src-tauri/src/libobs_runtime.rs` é executado pelo worker isolado iniciado por `libobs_sidecar.rs` (o mesmo executável wMix com `--wmix-engine-sidecar`), separado do processo principal da interface Tauri. Essa separação de processo já está implementada; a integração visual dos `HWND` com a janela Tauri e o gerenciamento de cenas/fontes de produção ainda não estão concluídos.
 
 ## Estado atual do runtime experimental
 
@@ -59,7 +59,7 @@ Critérios de aceite do primeiro pipeline audiovisual:
 - Usa a assinatura oficial do OBS 33.0.1 `obs_display_create(gs_init_data*, uint32_t background_color)`; a cor inicial é passada na criação e pode ser atualizada depois por `obs_display_set_background_color()`.
 - Mantém o estado de exibição da fonte com `obs_source_inc_showing()`/`obs_source_dec_showing()`.
 
-O teste completo cria duas fontes sintéticas `color_source_v3` (branca e preta) e dois `HWND`/`obs_display` independentes. O display Preview mantém a fonte preta; o display Program começa com a fonte branca. O smoke test registra callbacks de desenho nos dois displays, troca a fonte do Program para a mesma fonte exibida no Preview e verifica a mudança medida na luminância NV12 da saída, além de confirmar que ambos os displays continuam recebendo callbacks. Isso valida um **CUT sintético entre duas fontes no processo isolado**. Ainda **não** prova troca de cenas reais, captura de webcam, integração com Tauri, janelas-filhas incorporadas na interface ou o processo sidecar final. O modo `-CompileOnly` compila as declarações C# de interoperabilidade sem carregar OBS. O workflow `wMix engine validation (Windows)` baixa a distribuição portátil oficial OBS 33.0.1 x64 e executa o smoke test real em `windows-latest`; o resultado deve ser consultado no job `libobs-runtime-smoke` de cada commit.
+O teste completo cria duas fontes sintéticas `color_source_v3` (branca e preta) e dois `HWND`/`obs_display` independentes. O display Preview mantém a fonte preta; o display Program começa com a fonte branca. O smoke test registra callbacks de desenho nos dois displays, troca a fonte do Program para a mesma fonte exibida no Preview e verifica a mudança medida na luminância NV12 da saída, além de confirmar que ambos os displays continuam recebendo callbacks. Isso valida um **CUT sintético entre duas fontes no processo de probe**. Ainda **não** prova troca de cenas reais, captura de webcam, integração com Tauri ou janelas-filhas incorporadas na interface. O probe e o worker de produção são processos separados com objetivos distintos. O modo `-CompileOnly` compila as declarações C# de interoperabilidade sem carregar OBS. O workflow `wMix engine validation (Windows)` baixa a distribuição portátil oficial OBS 33.0.1 x64 e executa o smoke test real em `windows-latest`; o resultado deve ser consultado no job `libobs-runtime-smoke` de cada commit.
 
 ## Licenciamento
 
@@ -67,7 +67,7 @@ A libobs é distribuída sob GPL-2.0-or-later. Antes de distribuir instaladores,
 
 ## Limites deste incremento
 
-A correção do identificador D3D11 reduz uma incompatibilidade com o contrato de `obs_video_info`, mas não comprova que o runtime inicializa em uma máquina Windows. Os testes unitários e o build ainda dependem da execução do workflow; nenhuma câmera, janela nativa ou transição Preview/Program foi validada neste incremento.
+O smoke test automatizado valida o runtime OBS 33.0.1 em runner Windows com fontes sintéticas; ele não equivale à homologação de webcam física nem à incorporação dos displays na interface wMix. A validação de cada commit deve ser conferida nos workflows correspondentes.
 
 
 ## Resolução de DLLs no smoke test Windows
