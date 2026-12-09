@@ -34,6 +34,15 @@ pub(crate) struct EngineResponse {
 }
 
 impl EngineResponse {
+    // A command rejection is recoverable; a malformed response invalidates the session.
+    fn into_status(self) -> Result<Result<LibobsRuntimeStatus, String>, String> {
+        match (self.ok, self.status, self.error) {
+            (true, Some(status), None) => Ok(Ok(status)),
+            (false, None, Some(error)) => Ok(Err(error)),
+            _ => Err("Resposta IPC inconsistente do wMix Engine.".into()),
+        }
+    }
+
     pub(crate) fn from_result(result: Result<LibobsRuntimeStatus, String>) -> Self {
         match result {
             Ok(status) => Self { ok: true, status: Some(status), error: None },
@@ -122,10 +131,14 @@ impl SidecarProcess {
             }
         };
 
-        if !response.ok {
-            return Err(response.error.unwrap_or_else(|| "O wMix Engine recusou o comando.".into()));
+        match response.into_status() {
+            Ok(result) => result,
+            Err(error) => {
+                self.transport_failed = true;
+                self.terminate();
+                Err(error)
+            }
         }
-        response.status.ok_or_else(|| "Resposta do wMix Engine sem estado.".into())
     }
 
     fn terminate(&mut self) {
@@ -242,7 +255,32 @@ pub fn libobs_status(runtime: tauri::State<'_, LibobsSidecar>) -> Result<LibobsR
 
 #[cfg(test)]
 mod tests {
-    use super::LibobsSidecar;
+    use super::{EngineResponse, LibobsSidecar};
+    use crate::libobs_runtime::LibobsRuntimeStatus;
+
+    #[test]
+    fn malformed_response_invalidates_transport() {
+        for response in [
+            EngineResponse { ok: true, status: None, error: None },
+            EngineResponse { ok: false, status: None, error: None },
+            EngineResponse { ok: true, status: Some(LibobsRuntimeStatus::stopped()), error: Some("unexpected".into()) },
+            EngineResponse { ok: false, status: Some(LibobsRuntimeStatus::stopped()), error: Some("unexpected".into()) },
+        ] {
+            assert!(response.into_status().is_err());
+        }
+    }
+
+    #[test]
+    fn valid_command_rejection_is_recoverable() {
+        let response = EngineResponse::from_result(Err("rejected".into()));
+        assert!(matches!(response.into_status(), Ok(Err(error)) if error == "rejected"));
+    }
+
+    #[test]
+    fn valid_status_response_is_accepted() {
+        let response = EngineResponse::from_result(Ok(LibobsRuntimeStatus::stopped()));
+        assert!(matches!(response.into_status(), Ok(Ok(status)) if !status.initialized));
+    }
 
     #[test]
     fn status_does_not_spawn_worker_before_initialization() {
